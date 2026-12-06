@@ -3,12 +3,11 @@ package config
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"time"
-
-	"github.com/spf13/pflag"
 )
 
 const (
@@ -16,6 +15,8 @@ const (
 	DefaultTimeout = 10 * time.Second
 	// DefaultWorkers is how many pages are downloaded at the same time
 	DefaultWorkers = 8
+	// DefaultOutput is the CSV file the results are written to
+	DefaultOutput = "results.csv"
 )
 
 // Config defines the command line arguments for configuring the crawler
@@ -26,6 +27,8 @@ type Config struct {
 	Timeout time.Duration
 	// Workers is how many pages are downloaded at the same time
 	Workers int
+	// Output is the path of the CSV file the results are written to
+	Output string
 }
 
 // Default returns a Config with every setting at its default value
@@ -33,23 +36,25 @@ func Default() Config {
 	return Config{
 		Timeout: DefaultTimeout,
 		Workers: DefaultWorkers,
+		Output:  DefaultOutput,
 	}
 }
 
-// ParseFlags reads settings from command-line arguments then validates it
+// ParseFlags reads settings from command-line arguments then validates it.
+// Flags must come before the seed URL, e.g. crawler -workers 4 https://monzo.com/
 func (c *Config) ParseFlags(args []string, output io.Writer) error {
 	// return errors instead of exiting the program, so bad input can be tested
-	fs := pflag.NewFlagSet("crawler", pflag.ContinueOnError)
+	fs := flag.NewFlagSet("crawler", flag.ContinueOnError)
 	fs.SetOutput(output)
 
-	// each flag has a long name (--workers) and a short one (-w)
-	fs.IntVarP(&c.Workers, "workers", "w", c.Workers, "number of pages to download at the same time")
-	fs.DurationVarP(&c.Timeout, "timeout", "t", c.Timeout, "how long to wait for one page, e.g. 5s or 500ms")
+	fs.IntVar(&c.Workers, "workers", c.Workers, "number of pages to download at the same time")
+	fs.DurationVar(&c.Timeout, "timeout", c.Timeout, "how long to wait for one page, e.g. 5s or 500ms")
+	fs.StringVar(&c.Output, "output", c.Output, "CSV file to write the results to")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	// the seed URL is the one argument that is not a flag
+	// the seed URL is the one argument left after the flags
 	if fs.NArg() != 1 {
 		return errors.New("expected exactly one seed URL, e.g. crawler https://monzo.com/")
 	}
@@ -79,6 +84,9 @@ func (c Config) Validate() error {
 	}
 	if c.Timeout <= 0 {
 		return fmt.Errorf("timeout must be greater than 0, got %s", c.Timeout)
+	}
+	if c.Output == "" {
+		return errors.New("output file is required")
 	}
 	return nil
 }
