@@ -33,6 +33,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err := cfg.ParseFlags(args, stderr); err != nil {
 		return err
 	}
+	// stop the crawl by itself after max-duration
+	if cfg.MaxDuration > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cfg.MaxDuration)
+		defer cancel()
+	}
 
 	f := fetch.New(cfg.Timeout)
 
@@ -61,7 +67,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			cw.Write([]string{r.URL, link, ""})
 		}
 	}
-	crawlErr := crawl.Crawl(ctx, cfg.Seed, f, cfg.Workers, report)
+	crawlErr := crawl.Crawl(ctx, cfg.Seed, f, cfg.Workers, cfg.MaxPages, report)
+	// reaching max-duration is a normal way to finish, not a failure
+	if errors.Is(crawlErr, context.DeadlineExceeded) {
+		fmt.Fprintf(stdout, "stopped after %s (max-duration)\n", cfg.MaxDuration)
+		crawlErr = nil
+	}
 
 	// save the results even if the crawl stopped early
 	cw.Flush()

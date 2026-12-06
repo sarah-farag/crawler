@@ -41,6 +41,8 @@ type crawler struct {
 	queue *queue
 	// report is called once for each finished page
 	report func(Report)
+	// maxPages is the most pages to visit; 0 means no limit
+	maxPages int
 }
 
 // result is what a worker sends back after fetching one page
@@ -52,11 +54,11 @@ type result struct {
 
 // Crawl visits every page on seed's host, starting from seed, and calls report
 // once for each page visited. Links to other hosts are reported but not followed.
-func Crawl(ctx context.Context, seed *url.URL, f Fetcher, workers int, report func(Report)) error {
+func Crawl(ctx context.Context, seed *url.URL, f Fetcher, workers int, maxPages int, report func(Report)) error {
 	if seed == nil {
 		return errors.New("crawl: seed URL is required")
 	}
-	c := newCrawler(seed, report)
+	c := newCrawler(seed, maxPages, report)
 	jobs, results := startWorkers(ctx, f, workers)
 	// closing jobs tells the workers there is no more work, so they exit
 	defer close(jobs)
@@ -66,12 +68,13 @@ func Crawl(ctx context.Context, seed *url.URL, f Fetcher, workers int, report fu
 }
 
 // newCrawler returns a crawler for one crawl, with seed already queued
-func newCrawler(seed *url.URL, report func(Report)) *crawler {
+func newCrawler(seed *url.URL, maxPages int, report func(Report)) *crawler {
 	c := &crawler{
 		seedHost: seed.Hostname(),
 		visited:  map[string]bool{},
 		queue:    &queue{},
 		report:   report,
+		maxPages: maxPages,
 	}
 	c.enqueue(seed)
 	return c
@@ -153,6 +156,10 @@ func (c *crawler) handle(res result) {
 // enqueue adds u to the queue unless it has been seen before
 func (c *crawler) enqueue(u *url.URL) {
 	key := urlnorm.Normalise(u)
+	// stop queueing new pages once the page limit is reached
+	if c.maxPages > 0 && len(c.visited) >= c.maxPages {
+		return
+	}
 	if c.visited[key] {
 		return
 	}

@@ -74,8 +74,7 @@ func TestValidateWhenSeedHasNoHostShouldReturnError(t *testing.T) {
 // When it is validated
 // Then it is valid
 func TestValidateWhenWorkersIsOneShouldReturnNoError(t *testing.T) {
-	c := Config{Seed: monzo, Timeout: time.Second, Workers: 1}
-
+	c := Config{Seed: monzo, Timeout: time.Second, Workers: 1, Output: DefaultOutput}
 	err := c.Validate()
 
 	assert.NoError(t, err)
@@ -159,7 +158,7 @@ func TestParseFlagsWhenLongFlagsAreGivenShouldUseThem(t *testing.T) {
 func TestParseFlagsWhenShortFlagsAreGivenShouldUseThem(t *testing.T) {
 	c := Default()
 
-	err := c.ParseFlags([]string{"-w", "4", "-t", "5s", "https://monzo.com/"}, io.Discard)
+	err := c.ParseFlags([]string{"-workers", "4", "-timeout", "5s", "https://monzo.com/"}, io.Discard)
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, c.Workers)
@@ -168,15 +167,13 @@ func TestParseFlagsWhenShortFlagsAreGivenShouldUseThem(t *testing.T) {
 
 // Given a flag placed after the seed URL
 // When the flags are parsed
-// Then it is still read, because flags may come anywhere
-func TestParseFlagsWhenFlagComesAfterSeedShouldStillUseIt(t *testing.T) {
+// Then an error is returned, because flags must come before the URL
+func TestParseFlagsWhenFlagComesAfterSeedShouldReturnError(t *testing.T) {
 	c := Default()
 
-	err := c.ParseFlags([]string{"https://monzo.com/", "--workers", "4"}, io.Discard)
+	err := c.ParseFlags([]string{"https://monzo.com/", "-workers", "4"}, io.Discard)
 
-	require.NoError(t, err)
-	assert.Equal(t, 4, c.Workers)
-	assert.Equal(t, "https://monzo.com/", c.Seed.String())
+	assert.ErrorContains(t, err, "exactly one")
 }
 
 // Given no seed URL on the command line
@@ -254,4 +251,52 @@ func TestParseFlagsWhenFlagIsUnknownShouldReturnError(t *testing.T) {
 	err := c.ParseFlags([]string{"--speed", "fast", "https://monzo.com/"}, io.Discard)
 
 	assert.Error(t, err)
+}
+
+// Given "-max-pages 100 -max-duration 2m" and a seed URL
+// When the flags are parsed
+// Then both limits are set
+func TestParseFlagsWhenLimitsAreGivenShouldUseThem(t *testing.T) {
+	c := Default()
+
+	err := c.ParseFlags([]string{"-max-pages", "100", "-max-duration", "2m", "https://monzo.com/"}, io.Discard)
+
+	require.NoError(t, err)
+	assert.Equal(t, 100, c.MaxPages)
+	assert.Equal(t, 2*time.Minute, c.MaxDuration)
+}
+
+// Given no limits on the command line
+// When the flags are parsed
+// Then both limits are 0, meaning no limit
+func TestParseFlagsWhenNoLimitsAreGivenShouldHaveNoLimits(t *testing.T) {
+	c := Default()
+
+	err := c.ParseFlags([]string{"https://monzo.com/"}, io.Discard)
+
+	require.NoError(t, err)
+	assert.Equal(t, 0, c.MaxPages)
+	assert.Equal(t, time.Duration(0), c.MaxDuration)
+}
+
+// Given a negative page limit
+// When it is validated
+// Then an error is returned that names the problem
+func TestValidateWhenMaxPagesIsNegativeShouldReturnError(t *testing.T) {
+	c := Config{Seed: monzo, Timeout: time.Second, Workers: 1, Output: DefaultOutput, MaxPages: -1}
+
+	err := c.Validate()
+
+	assert.ErrorContains(t, err, "max-pages")
+}
+
+// Given a negative time limit
+// When it is validated
+// Then an error is returned that names the problem
+func TestValidateWhenMaxDurationIsNegativeShouldReturnError(t *testing.T) {
+	c := Config{Seed: monzo, Timeout: time.Second, Workers: 1, Output: DefaultOutput, MaxDuration: -time.Second}
+
+	err := c.Validate()
+
+	assert.ErrorContains(t, err, "max-duration")
 }

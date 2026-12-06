@@ -29,6 +29,10 @@ type Config struct {
 	Workers int
 	// Output is the path of the CSV file the results are written to
 	Output string
+	// MaxPages is the maximum number of pages to visit
+	MaxPages int
+	// MaxDuration is the maximum duration for the crawler to run
+	MaxDuration time.Duration
 }
 
 // Default returns a Config with every setting at its default value
@@ -50,6 +54,8 @@ func (c *Config) ParseFlags(args []string, output io.Writer) error {
 	fs.IntVar(&c.Workers, "workers", c.Workers, "number of pages to download at the same time")
 	fs.DurationVar(&c.Timeout, "timeout", c.Timeout, "how long to wait for one page, e.g. 5s or 500ms")
 	fs.StringVar(&c.Output, "output", c.Output, "CSV file to write the results to")
+	fs.IntVar(&c.MaxPages, "max-pages", c.MaxPages, "stop after visiting this many pages (0 means no limit)")
+	fs.DurationVar(&c.MaxDuration, "max-duration", c.MaxDuration, "stop after this long, e.g. 2m (0 means no limit)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -87,6 +93,12 @@ func (c Config) Validate() error {
 	}
 	if c.Output == "" {
 		return errors.New("output file is required")
+	}
+	if c.MaxPages < 0 {
+		return fmt.Errorf("max-pages cannot be negative, got %d", c.MaxPages)
+	}
+	if c.MaxDuration < 0 {
+		return fmt.Errorf("max-duration cannot be negative, got %s", c.MaxDuration)
 	}
 	return nil
 }
